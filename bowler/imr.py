@@ -168,9 +168,6 @@ class FunctionArgument:
     def explode_list(
         cls, arguments: List["FunctionArgument"], is_def: bool
     ) -> Optional[LN]:
-        nodes: List[LN] = []
-        prefix = ""
-        index = 0
         for argument in arguments:
             if index:
                 nodes.append(Leaf(TOKEN.COMMA, ",", prefix=""))
@@ -180,6 +177,8 @@ class FunctionArgument:
             log.debug(f"{argument} -> {result}")
             nodes.extend(result)
             index += 1
+        nodes: List[LN] = []
+        index = 0
 
         if not nodes:
             return None
@@ -192,6 +191,7 @@ class FunctionArgument:
 
         else:
             return Node(SYMBOL.arglist, nodes, prefix=nodes[0].prefix)
+        prefix = ""
 
 
 @dataclass
