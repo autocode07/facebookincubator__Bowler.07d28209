@@ -187,12 +187,6 @@ class FunctionArgument:
         if len(nodes) == 1:
             return nodes[0]
 
-        elif is_def:
-            return Node(SYMBOL.typedargslist, nodes, prefix=nodes[0].prefix)
-
-        else:
-            return Node(SYMBOL.arglist, nodes, prefix=nodes[0].prefix)
-
 
 @dataclass
 class FunctionSpec:
