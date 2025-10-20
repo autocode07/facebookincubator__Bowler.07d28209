@@ -86,7 +86,6 @@ class FunctionArgument:
             leaf = arguments[0]
 
         while leaf is not None:
-            arg = cls.build(leaf, is_def)
             log.debug(f"{leaf} -> {arg}")
             result.append(arg)
 
@@ -98,7 +97,6 @@ class FunctionArgument:
             # assume we stopped on a comma or parenthesis
             if leaf:
                 log.debug(f"separator {leaf}")
-                leaf = leaf.next_sibling
 
         return result
 
