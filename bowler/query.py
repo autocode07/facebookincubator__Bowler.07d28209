@@ -949,7 +949,7 @@ class Query:
         log.debug(f"registered {len(filters)} filters: {filters}")
         log.debug(f"registered {len(callbacks)} callbacks: {callbacks}")
 
-        class Fixer(BaseFix):
+        class Fixer():
             PATTERN = pattern  # type: ignore
             BM_compatible = bm_compat
 
