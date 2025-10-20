@@ -84,87 +84,6 @@ class BowlerTool(RefactoringTool):
     NUM_PROCESSES = os.cpu_count() or 1
     IN_PROCESS = False  # set when run DEBUG mode from command line
 
-    def __init__(
-        self,
-        fixers: Fixers,
-        *args,
-        interactive: bool = True,
-        write: bool = False,
-        silent: bool = False,
-        in_process: Optional[bool] = None,
-        hunk_processor: Processor = None,
-        filename_matcher: Optional[FilenameMatcher] = None,
-        **kwargs,
-    ) -> None:
-        options = kwargs.pop("options", {})
-        super().__init__(fixers, *args, options=options, **kwargs)
-        self.queue_count = 0
-        self.queue = multiprocessing.JoinableQueue()  # type: ignore
-        self.results = multiprocessing.Queue()  # type: ignore
-        self.semaphore = multiprocessing.Semaphore(self.NUM_PROCESSES)
-        self.interactive = interactive
-        self.write = write
-        self.silent = silent
-        if in_process is None:
-            in_process = self.IN_PROCESS
-        # pick the most restrictive of flags; we can pickle fixers when
-        # using spawn.
-        if sys.platform == "win32" or sys.version_info > (3, 7):
-            in_process = True
-        self.in_process = in_process
-        self.exceptions: List[BowlerException] = []
-        if hunk_processor is not None:
-            self.hunk_processor = hunk_processor
-        else:
-            self.hunk_processor = lambda f, h: True
-        self.filename_matcher = filename_matcher or filename_endswith(".py")
-
-    def log_error(self, msg: str, *args: Any, **kwds: Any) -> None:
-        self.logger.error(msg, *args, **kwds)
-
-    def get_fixers(self) -> Tuple[Fixers, Fixers]:
-        fixers = [f(self.options, self.fixer_log) for f in self.fixers]
-        pre: Fixers = [f for f in fixers if f.order == "pre"]
-        post: Fixers = [f for f in fixers if f.order == "post"]
-        return pre, post
-
-    def processed_file(
-        self, new_text: str, filename: str, old_text: str = "", *args, **kwargs
-    ) -> List[Hunk]:
-        self.files.append(filename)
-        hunks: List[Hunk] = []
-        if old_text != new_text:
-            a, b, *lines = list(diff_texts(old_text, new_text, filename))
-
-            hunk: Hunk = []
-            for line in lines:
-                if line.startswith("@@"):
-                    if hunk:
-                        hunks.append([a, b, *hunk])
-                        hunk = []
-                hunk.append(line)
-
-            if hunk:
-                hunks.append([a, b, *hunk])
-
-            original_grammar = self.driver.grammar
-            if "print_function" in _detect_future_features(new_text):
-                self.driver.grammar = pygram.python_grammar_no_print_statement
-            try:
-                new_tree = self.driver.parse_string(new_text)
-                if new_tree is None:
-                    raise AssertionError("Re-parsed CST is None")
-            except Exception as e:
-                raise BadTransform(
-                    f"Transforms generated invalid CST for {filename}",
-                    filename=filename,
-                    hunks=hunks,
-                ) from e
-            finally:
-                self.driver.grammar = original_grammar
-
-        return hunks
-
     def refactor_file(self, filename: str, *a, **k) -> List[Hunk]:
         try:
             hunks: List[Hunk] = []
@@ -186,53 +105,6 @@ class BowlerTool(RefactoringTool):
             log.exception("Skipping {filename}: failed to parse ({e})")
 
         return hunks
-
-    def refactor_dir(self, dir_name: str, *a, **k) -> None:
-        """Descends down a directory and refactor every Python file found.
-
-        Python files are those for which `self.filename_matcher(filename)`
-        returns true, to allow for custom extensions.
-
-        Files and subdirectories starting with '.' are skipped.
-        """
-        for dirpath, dirnames, filenames in os.walk(dir_name):
-            self.log_debug("Descending into %s", dirpath)
-            dirnames.sort()
-            filenames.sort()
-            for name in filenames:
-                fullname = os.path.join(dirpath, name)
-                if not name.startswith(".") and self.filename_matcher(
-                    Filename(fullname)
-                ):
-                    self.queue_work(Filename(fullname))
-            # Modify dirnames in-place to remove subdirs with leading dots
-            dirnames[:] = [dn for dn in dirnames if not dn.startswith(".")]
-
-    def refactor_queue(self) -> None:
-        self.semaphore.acquire()
-        while True:
-            filename = self.queue.get()
-
-            if filename is None:
-                break
-
-            try:
-                hunks = self.refactor_file(filename)
-                self.results.put((filename, hunks, None))
-
-            except RetryFile:
-                self.log_debug(f"Retrying {filename} later...")
-                self.queue.put(filename)
-            except BowlerException as e:
-                log.exception(f"Bowler exception during transform of {filename}: {e}")
-                self.results.put((filename, e.hunks, e))
-            except Exception as e:
-                log.exception(f"Skipping {filename}: failed to transform because {e}")
-                self.results.put((filename, [], e))
-
-            finally:
-                self.queue.task_done()
-        self.semaphore.release()
 
     def queue_work(self, filename: Filename) -> None:
         self.queue.put(filename)
@@ -301,6 +173,123 @@ class BowlerTool(RefactoringTool):
 
         self.log_debug(f"all children stopped and all diff hunks processed")
 
+    def __init__(
+        self,
+        fixers: Fixers,
+        *args,
+        interactive: bool = True,
+        write: bool = False,
+        silent: bool = False,
+        in_process: Optional[bool] = None,
+        hunk_processor: Processor = None,
+        filename_matcher: Optional[FilenameMatcher] = None,
+        **kwargs,
+    ) -> None:
+        options = kwargs.pop("options", {})
+        super().__init__(fixers, *args, options=options, **kwargs)
+        self.queue_count = 0
+        self.queue = multiprocessing.JoinableQueue()  # type: ignore
+        self.results = multiprocessing.Queue()  # type: ignore
+        self.semaphore = multiprocessing.Semaphore(self.NUM_PROCESSES)
+        self.interactive = interactive
+        self.write = write
+        self.silent = silent
+        if in_process is None:
+            in_process = self.IN_PROCESS
+        # pick the most restrictive of flags; we can pickle fixers when
+        # using spawn.
+        if sys.platform == "win32" or sys.version_info > (3, 7):
+            in_process = True
+        self.in_process = in_process
+        self.exceptions: List[BowlerException] = []
+        if hunk_processor is not None:
+            self.hunk_processor = hunk_processor
+        else:
+            self.hunk_processor = lambda f, h: True
+        self.filename_matcher = filename_matcher or filename_endswith(".py")
+
+    def refactor_dir(self, dir_name: str, *a, **k) -> None:
+        """Descends down a directory and refactor every Python file found.
+
+        Python files are those for which `self.filename_matcher(filename)`
+        returns true, to allow for custom extensions.
+
+        Files and subdirectories starting with '.' are skipped.
+        """
+        for dirpath, dirnames, filenames in os.walk(dir_name):
+            self.log_debug("Descending into %s", dirpath)
+            dirnames.sort()
+            filenames.sort()
+            for name in filenames:
+                fullname = os.path.join(dirpath, name)
+                if not name.startswith(".") and self.filename_matcher(
+                    Filename(fullname)
+                ):
+                    self.queue_work(Filename(fullname))
+            # Modify dirnames in-place to remove subdirs with leading dots
+            dirnames[:] = [dn for dn in dirnames if not dn.startswith(".")]
+
+    def apply_hunks(self, accepted_hunks, filename):
+        if accepted_hunks:
+            with open(filename) as f:
+                data = f.read()
+
+            try:
+                accepted_hunks = f"--- {filename}\n+++ {filename}\n{accepted_hunks}"
+                new_data = apply_single_file(data, accepted_hunks)
+            except PatchException as err:
+                log.exception(f"failed to apply patch hunk: {err}")
+                return
+
+            with open(filename, "w") as f:
+                f.write(new_data)
+
+    def log_error(self, msg: str, *args: Any, **kwds: Any) -> None:
+        self.logger.error(msg, *args, **kwds)
+
+    def processed_file(
+        self, new_text: str, filename: str, old_text: str = "", *args, **kwargs
+    ) -> List[Hunk]:
+        self.files.append(filename)
+        hunks: List[Hunk] = []
+        if old_text != new_text:
+            a, b, *lines = list(diff_texts(old_text, new_text, filename))
+
+            hunk: Hunk = []
+            for line in lines:
+                if line.startswith("@@"):
+                    if hunk:
+                        hunks.append([a, b, *hunk])
+                        hunk = []
+                hunk.append(line)
+
+            if hunk:
+                hunks.append([a, b, *hunk])
+
+            original_grammar = self.driver.grammar
+            if "print_function" in _detect_future_features(new_text):
+                self.driver.grammar = pygram.python_grammar_no_print_statement
+            try:
+                new_tree = self.driver.parse_string(new_text)
+                if new_tree is None:
+                    raise AssertionError("Re-parsed CST is None")
+            except Exception as e:
+                raise BadTransform(
+                    f"Transforms generated invalid CST for {filename}",
+                    filename=filename,
+                    hunks=hunks,
+                ) from e
+            finally:
+                self.driver.grammar = original_grammar
+
+        return hunks
+
+    def get_fixers(self) -> Tuple[Fixers, Fixers]:
+        fixers = [f(self.options, self.fixer_log) for f in self.fixers]
+        pre: Fixers = [f for f in fixers if f.order == "pre"]
+        post: Fixers = [f for f in fixers if f.order == "post"]
+        return pre, post
+
     def process_hunks(self, filename: Filename, hunks: List[Hunk]) -> None:
         auto_yes = False
         result = ""
@@ -350,20 +339,31 @@ class BowlerTool(RefactoringTool):
 
         self.apply_hunks(accepted_hunks, filename)
 
-    def apply_hunks(self, accepted_hunks, filename):
-        if accepted_hunks:
-            with open(filename) as f:
-                data = f.read()
+    def refactor_queue(self) -> None:
+        self.semaphore.acquire()
+        while True:
+            filename = self.queue.get()
+
+            if filename is None:
+                break
 
             try:
-                accepted_hunks = f"--- {filename}\n+++ {filename}\n{accepted_hunks}"
-                new_data = apply_single_file(data, accepted_hunks)
-            except PatchException as err:
-                log.exception(f"failed to apply patch hunk: {err}")
-                return
+                hunks = self.refactor_file(filename)
+                self.results.put((filename, hunks, None))
 
-            with open(filename, "w") as f:
-                f.write(new_data)
+            except RetryFile:
+                self.log_debug(f"Retrying {filename} later...")
+                self.queue.put(filename)
+            except BowlerException as e:
+                log.exception(f"Bowler exception during transform of {filename}: {e}")
+                self.results.put((filename, e.hunks, e))
+            except Exception as e:
+                log.exception(f"Skipping {filename}: failed to transform because {e}")
+                self.results.put((filename, [], e))
+
+            finally:
+                self.queue.task_done()
+        self.semaphore.release()
 
     def run(self, paths: Sequence[str]) -> int:
         if not self.errors:
