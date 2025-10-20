@@ -165,33 +165,27 @@ class FunctionArgument:
         return result
 
     @classmethod
-    def explode_list(
-        cls, arguments: List["FunctionArgument"], is_def: bool
-    ) -> Optional[LN]:
-        nodes: List[LN] = []
-        prefix = ""
-        index = 0
-        for argument in arguments:
-            if index:
-                nodes.append(Leaf(TOKEN.COMMA, ",", prefix=""))
-                prefix = " "
-
-            result = argument.explode(is_def, prefix=prefix)
-            log.debug(f"{argument} -> {result}")
-            nodes.extend(result)
-            index += 1
-
-        if not nodes:
+    @classmethod
+    def explode_list(cls, arguments: List['FunctionArgument'], is_def: bool
+        ) ->Optional[LN]:
+        """TODO: Implement this function"""
+        if not arguments:
             return None
-
-        if len(nodes) == 1:
-            return nodes[0]
-
-        elif is_def:
-            return Node(SYMBOL.typedargslist, nodes, prefix=nodes[0].prefix)
-
-        else:
-            return Node(SYMBOL.arglist, nodes, prefix=nodes[0].prefix)
+    
+        if len(arguments) == 1:
+            exploded = arguments[0].explode(is_def)
+            return exploded[0] if len(exploded) == 1 else Node(SYMBOL.arglist, exploded)
+    
+        children: List[LN] = []
+        for i, arg in enumerate(arguments):
+            exploded = arg.explode(is_def)
+            children.extend(exploded)
+        
+            # Add comma separator between arguments (not after the last one)
+            if i < len(arguments) - 1:
+                children.append(Leaf(TOKEN.COMMA, ",", prefix=""))
+    
+        return Node(SYMBOL.arglist, children)
 
 
 @dataclass
