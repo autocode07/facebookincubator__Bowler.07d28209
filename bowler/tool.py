@@ -80,7 +80,7 @@ def prompt_user(question: str, options: str, default: str = "") -> str:
             return default
 
 
-class BowlerTool(RefactoringTool):
+class BowlerTool():
     NUM_PROCESSES = os.cpu_count() or 1
     IN_PROCESS = False  # set when run DEBUG mode from command line
 
