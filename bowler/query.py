@@ -120,59 +120,6 @@ class Query:
     @selector(
         """
         (
-            import_name< 'import'
-                (
-                    module_name='{name}'
-                |
-                    module_name=dotted_name< {dotted_name} any* >
-                |
-                    dotted_as_name<
-                        (
-                            module_name='{name}'
-                        |
-                            module_name=dotted_name< {dotted_name} any* >
-                        )
-                        'as' module_nickname=any
-                    >
-                )
-            >
-        |
-            import_from< 'from'
-                (
-                    module_name='{name}'
-                |
-                    module_name=dotted_name< {dotted_name} any* >
-                )
-                'import' ['(']
-                (
-                    import_as_name<
-                        module_import=any
-                        'as'
-                        module_nickname=any
-                    >*
-                |
-                    import_as_names<
-                        module_imports=any*
-                    >
-                |
-                    module_import=any
-                )
-             [')'] >
-        |
-            module_name=power<
-                [TOKEN]
-                {power_name}
-                module_access=trailer< any* >*
-            >
-        )
-    """
-    )
-    def select_module(self, name: str) -> "Query":
-        ...
-
-    @selector(
-        """
-        (
             class_def=classdef<
                 'class' class_name='{name}'
                 any*
@@ -393,10 +340,6 @@ class Query:
     """
     )
     def select_var(self, name: str) -> "Query":
-        ...
-
-    @selector("""{pattern}""")
-    def select_pattern(self, pattern: str) -> "Query":
         ...
 
     def select(self, pattern: str) -> "Query":
@@ -894,21 +837,6 @@ class Query:
         transform.callbacks.append(remove_argument_transform)
         return self
 
-    def fixer(self, fx: Type[BaseFix]) -> "Query":
-        self.transforms.append(Transform(fixer=fx))
-        return self
-
-    def filter(self, callback: Union[str, Callback]) -> "Query":
-        if isinstance(callback, str):
-            code = compile(callback, "<string>", "eval")
-
-            def callback(node: Node, capture: Capture, filename: Filename) -> bool:
-                return bool(eval(code))  # noqa: developer tool
-
-        callback = cast(Callback, callback)
-        self.current.filters.append(callback)
-        return self
-
     def modify(self, callback: Union[str, Callback]) -> "Query":
         if isinstance(callback, str):
             code = compile(callback, "<string>", "exec")
@@ -1017,9 +945,6 @@ class Query:
 
     def idiff(self, **kwargs) -> "Query":
         return self.diff(interactive=True, **kwargs)
-
-    def silent(self, **kwargs) -> "Query":
-        return self.execute(silent=True, **kwargs)
 
     def write(self, **kwargs) -> "Query":
         return self.execute(write=True, silent=True, interactive=False, **kwargs)
