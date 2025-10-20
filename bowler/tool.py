@@ -208,32 +208,6 @@ class BowlerTool(RefactoringTool):
             # Modify dirnames in-place to remove subdirs with leading dots
             dirnames[:] = [dn for dn in dirnames if not dn.startswith(".")]
 
-    def refactor_queue(self) -> None:
-        self.semaphore.acquire()
-        while True:
-            filename = self.queue.get()
-
-            if filename is None:
-                break
-
-            try:
-                hunks = self.refactor_file(filename)
-                self.results.put((filename, hunks, None))
-
-            except RetryFile:
-                self.log_debug(f"Retrying {filename} later...")
-                self.queue.put(filename)
-            except BowlerException as e:
-                log.exception(f"Bowler exception during transform of {filename}: {e}")
-                self.results.put((filename, e.hunks, e))
-            except Exception as e:
-                log.exception(f"Skipping {filename}: failed to transform because {e}")
-                self.results.put((filename, [], e))
-
-            finally:
-                self.queue.task_done()
-        self.semaphore.release()
-
     def queue_work(self, filename: Filename) -> None:
         self.queue.put(filename)
         self.queue_count += 1
