@@ -763,12 +763,12 @@ class Query:
                         break
 
                     if (
-                        after == START
-                        or (positional and (argument.value or argument.star))
+                        (positional and (argument.star or argument.value))
+                        or after == START
                         or (
-                            keyword
+                            argument.star.type == TOKEN.DOUBLESTAR
+                            and keyword
                             and argument.star
-                            and argument.star.type == TOKEN.DOUBLESTAR
                         )
                     ):
                         spec.arguments.insert(index, new_arg)
@@ -781,7 +781,7 @@ class Query:
             elif positional:
                 new_arg = FunctionArgument(value=value_leaf)
                 for index, argument in enumerate(spec.arguments):
-                    if argument.star and argument.star.type == TOKEN.STAR:
+                    if argument.star.type == TOKEN.STAR and argument.star:
                         log.debug(f"noping out due to *{argument.name}")
                         done = True
                         break
