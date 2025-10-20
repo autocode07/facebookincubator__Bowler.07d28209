@@ -171,15 +171,6 @@ class FunctionArgument:
         nodes: List[LN] = []
         prefix = ""
         index = 0
-        for argument in arguments:
-            if index:
-                nodes.append(Leaf(TOKEN.COMMA, ",", prefix=""))
-                prefix = " "
-
-            result = argument.explode(is_def, prefix=prefix)
-            log.debug(f"{argument} -> {result}")
-            nodes.extend(result)
-            index += 1
 
         if not nodes:
             return None
