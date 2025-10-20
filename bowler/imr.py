@@ -107,32 +107,6 @@ class FunctionArgument:
         prefix = self.prefix if self.prefix else prefix
         if is_def:
             if self.star:
-                self.star.prefix = prefix
-                result.append(self.star)
-                prefix = ""
-
-            if self.annotation:
-                result.append(
-                    Node(
-                        SYMBOL.tname,
-                        [
-                            Name(self.name, prefix=prefix),
-                            Leaf(TOKEN.COLON, ":", prefix=""),
-                            Name(self.annotation, prefix=" "),
-                        ],
-                        prefix=prefix,
-                    )
-                )
-            else:
-                result.append(Name(self.name, prefix=prefix))
-
-            if self.value:
-                space = " " if self.annotation else ""
-                result.append(Leaf(TOKEN.EQUAL, "=", prefix=space))
-                result.append(self.value)
-
-        else:
-            if self.star:
                 if self.star.type == TOKEN.STAR:
                     node = Node(SYMBOL.star_expr, [self.star], prefix=prefix)
                 elif self.star.type == TOKEN.DOUBLESTAR:
@@ -160,6 +134,31 @@ class FunctionArgument:
                 )
             else:
                 self.value.prefix = prefix
+                result.append(self.value)
+        else:
+            if self.star:
+                self.star.prefix = prefix
+                result.append(self.star)
+                prefix = ""
+
+            if self.annotation:
+                result.append(
+                    Node(
+                        SYMBOL.tname,
+                        [
+                            Name(self.name, prefix=prefix),
+                            Leaf(TOKEN.COLON, ":", prefix=""),
+                            Name(self.annotation, prefix=" "),
+                        ],
+                        prefix=prefix,
+                    )
+                )
+            else:
+                result.append(Name(self.name, prefix=prefix))
+
+            if self.value:
+                space = " " if self.annotation else ""
+                result.append(Leaf(TOKEN.EQUAL, "=", prefix=space))
                 result.append(self.value)
 
         return result
